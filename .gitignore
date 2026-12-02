@@ -35,3 +35,12 @@ functions/.secret*
 *serviceAccountKey*.json
 *firebase-adminsdk*.json
 *service-account*.json
+
+# Local credentials and project context
+.bridge-secret
+.neon
+.env.local
+storage-api/.env
+storage-api/firebase-service-account.json
+storage-api/.env.*
+!.env.example

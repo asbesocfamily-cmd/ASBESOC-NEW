@@ -36,6 +36,7 @@ export type CertificateStatus =
 
 export type Application = MembershipSubmission & {
   userId: string;
+  identityDocumentKey?: string;
 
   status: ApplicationStatus;
 
@@ -382,6 +383,7 @@ export async function reviewApplication(
 export async function saveMemberProfile(
   fullName: string,
   phone: string,
+  photoKey?: string,
 ) {
   const user = auth.currentUser;
 
@@ -414,7 +416,35 @@ export async function saveMemberProfile(
     {
       fullName: fullName.trim(),
       phone: phone.trim(),
+      ...(photoKey ? { photoKey } : {}),
       updatedAt: serverTimestamp(),
     },
+    { merge: true },
   );
+}
+
+export async function saveIdentityDocumentKey(key: string) {
+  const user = auth.currentUser;
+  if (!user?.emailVerified) {
+    throw new Error("ASBESOC: Verify your email before uploading proof of identity.");
+  }
+  if (!key || !key.startsWith(`${user.uid}/`) || key.length > 300) {
+    throw new Error("ASBESOC: Invalid identity document reference.");
+  }
+  await setDoc(doc(db, "profiles", user.uid), {
+    identityDocumentKey: key,
+    updatedAt: serverTimestamp(),
+  }, { merge: true });
+}
+
+export async function saveMemberPhotoKey(key: string) {
+  const user = auth.currentUser;
+  if (!user?.emailVerified) throw new Error("ASBESOC: Verify your email before uploading a profile photo.");
+  if (!key || !key.startsWith(`${user.uid}/`) || key.length > 300) {
+    throw new Error("ASBESOC: Invalid profile photo reference.");
+  }
+  await setDoc(doc(db, "profiles", user.uid), {
+    photoKey: key,
+    updatedAt: serverTimestamp(),
+  }, { merge: true });
 }

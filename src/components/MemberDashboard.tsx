@@ -11,6 +11,7 @@ import {
   useState,
   type FormEvent,
   type ReactNode,
+  type ChangeEvent,
 } from "react";
 import {
   Link,
@@ -27,6 +28,8 @@ import { updateProfile, type User } from "firebase/auth";
 import { useAuth } from "../contexts/useAuth";
 import { useMembership } from "../contexts/useMembership";
 import { db } from "../firebase/firebaseConfig";
+import { getLocalProfilePhoto, saveLocalProfilePhoto } from "../utils/profilePhotoStorage";
+
 import {
   chatError,
   chatMessageTime,
@@ -47,6 +50,7 @@ import {
   isCertifiedMember,
   memberError,
   saveMemberProfile,
+
   type Application,
 } from "../firebase/membership";
 
@@ -410,6 +414,47 @@ function Dashboard({ user }: { user: User }) {
   const [error, setError] = useState("");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  const [profilePhoto, setProfilePhoto] = useState("");
+
+  useEffect(() => {
+    function syncProfilePhoto(event: Event) {
+      const detail = (event as CustomEvent<{ uid: string; photo: string }>).detail;
+      if (detail?.uid === user.uid) {
+        setProfilePhoto(detail.photo || "");
+      }
+    }
+
+    window.addEventListener("asbesoc-profile-photo-changed", syncProfilePhoto);
+    return () => {
+      window.removeEventListener("asbesoc-profile-photo-changed", syncProfilePhoto);
+    };
+  }, [user.uid]);
+
+  useEffect(() => {
+    let active = true;
+    let objectUrl = "";
+
+    getLocalProfilePhoto(user.uid)
+      .then((photo) => {
+        if (!active) return;
+
+        const url = photo
+          ? URL.createObjectURL(photo)
+          : user.photoURL || "";
+
+        if (photo) objectUrl = url;
+        setProfilePhoto(url);
+      })
+      .catch(() => {
+        if (active) setProfilePhoto(user.photoURL || "");
+      });
+
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [user.uid, user.photoURL]);
+
   const lock = useRef(false);
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -496,8 +541,8 @@ function Dashboard({ user }: { user: User }) {
           onClick={() => setMobileMenuOpen(true)}
           className="group flex items-center gap-2 rounded-2xl border border-slate-200 bg-white py-1.5 pl-1.5 pr-2.5 text-left text-[#063b25] shadow-sm transition hover:border-emerald-900/15 hover:bg-emerald-50/50"
         >
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-xs font-black text-[#063b25]">
-            {initials(user.displayName || "", user.email)}
+          <span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl bg-emerald-50 text-xs font-black text-[#063b25]">
+            {profilePhoto ? <img src={profilePhoto} alt="" className="h-full w-full object-cover" /> : initials(user.displayName || "", user.email)}
           </span>
           <span className="hidden min-[390px]:block">
             <span className="block max-w-[90px] truncate text-[11px] font-black leading-4 text-[#063b25]">
@@ -532,6 +577,7 @@ function Dashboard({ user }: { user: User }) {
             user={user}
             busy={busy}
             error={error}
+            profilePhoto={profilePhoto}
             onLogout={leave}
           />
         </aside>
@@ -566,6 +612,7 @@ function Dashboard({ user }: { user: User }) {
                 user={user}
                 busy={busy}
                 error={error}
+                profilePhoto={profilePhoto}
                 onLogout={leave}
                 onNavigate={() => setMobileMenuOpen(false)}
               />
@@ -584,7 +631,7 @@ function Dashboard({ user }: { user: User }) {
                 <Icon name="home" />
                 <input
                   aria-label="Find a dashboard section"
-                  placeholder="Find a dashboard section…"
+                  placeholder="Find a dashboard section..."
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                 />
@@ -628,8 +675,8 @@ function Dashboard({ user }: { user: User }) {
                 to="/dashboard/profile"
                 className="flex items-center gap-3 rounded-xl px-2 py-1.5 transition hover:bg-slate-50"
               >
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-sm font-black text-[#063b25]">
-                  {initials(user.displayName || "", user.email)}
+                <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl bg-emerald-50 text-sm font-black text-[#063b25]">
+                  {profilePhoto ? <img src={profilePhoto} alt="" className="h-full w-full object-cover" /> : initials(user.displayName || "", user.email)}
                 </div>
 
                 <div className="max-w-[190px]">
@@ -732,7 +779,7 @@ function Dashboard({ user }: { user: User }) {
                       <h2>Stay in the loop</h2>
                       <p>
                         {updates.loading
-                          ? "Checking updates…"
+                          ? "Checking updates..."
                           : `${unreadUpdates} unread updates on this device`}
                       </p>
                       <button
@@ -754,9 +801,9 @@ function Dashboard({ user }: { user: User }) {
                         to="/dashboard/membership"
                         className="member-notification-status"
                       >
-                        Membership ·{" "}
+                        Membership |{" "}
                         {membership.loading
-                          ? "Loading…"
+                          ? "Loading..."
                           : membership.error
                             ? "Unavailable"
                             : membership.application
@@ -790,12 +837,14 @@ function SidebarContent({
   user,
   busy,
   error,
+  profilePhoto,
   onLogout,
   onNavigate,
 }: {
   user: User;
   busy: boolean;
   error: string;
+  profilePhoto: string;
   onLogout: () => void;
   onNavigate?: () => void;
 }) {
@@ -854,8 +903,8 @@ function SidebarContent({
       <div className="p-4">
         <div className="rounded-2xl border border-white/10 bg-white/[0.06] p-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-sm font-black text-[#063b25]">
-              {initials(user.displayName || "", user.email)}
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white text-sm font-black text-[#063b25]">
+              {profilePhoto ? <img src={profilePhoto} alt="" className="h-full w-full object-cover" /> : initials(user.displayName || "", user.email)}
             </div>
 
             <div className="min-w-0">
@@ -873,7 +922,7 @@ function SidebarContent({
             className="mt-4 flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.06] px-3 text-xs font-bold text-white/75 transition hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Icon name="logout" className="h-4 w-4" />
-            {busy ? "Logging out…" : "Logout"}
+            {busy ? "Logging out..." : "Logout"}
           </button>
 
           {error && (
@@ -911,7 +960,7 @@ function Overview({
   chatLoading: boolean;
 }) {
   const status = membershipLoading
-    ? "Loading…"
+    ? "Loading..."
     : membershipError
       ? "Unavailable"
       : application
@@ -971,7 +1020,7 @@ function Overview({
             starts with community.
           </h2>
           <p>
-            Stay close to your membership journey and discover what’s happening
+            Stay close to your membership journey and discover what is happening
             at ASBESOC.
           </p>
           <Link to="/dashboard/membership" className={primaryButton}>
@@ -995,7 +1044,7 @@ function Overview({
           label="Certificate"
           value={
             membershipLoading
-              ? "Loading…"
+              ? "Loading..."
               : membershipError
                 ? "Unavailable"
                 : certificateLabel(getCertificateStatus(application))
@@ -1007,9 +1056,9 @@ function Overview({
           label="Community updates"
           value={
             updates.loading
-              ? "…"
+              ? "..."
               : updates.error
-                ? "—"
+                ? "Unavailable"
                 : String(updates.items.length)
           }
           description="Published updates available to you"
@@ -1019,7 +1068,7 @@ function Overview({
           label="Private messages"
           value={
             chatLoading && !chatErrorMessage
-              ? "Loading…"
+              ? "Loading..."
               : chatErrorMessage
                 ? "Unavailable"
                 : unreadChat
@@ -1045,7 +1094,7 @@ function Overview({
           </header>
           <div className="member-readiness">
             {membershipLoading || membershipError ? (
-              <p>Checklist {membershipError ? "unavailable" : "loading…"}</p>
+              <p>Checklist {membershipError ? "unavailable" : "loading..."}</p>
             ) : (
               <div className="member-ring">
                 <svg
@@ -1100,14 +1149,14 @@ function Overview({
         <section className="member-panel">
           <header className="member-panel-heading">
             <div>
-              <p className="member-eyebrow">Explore what’s available</p>
+              <p className="member-eyebrow">Explore what is available</p>
               <h2>Community bulletin</h2>
             </div>
             <Icon name="community" />
           </header>
           {updates.loading || updates.error ? (
             <p className="member-empty">
-              {updates.error || "Loading updates…"}
+              {updates.error || "Loading updates..."}
             </p>
           ) : (
             <div className="member-bars">
@@ -1262,7 +1311,7 @@ function MembershipJourney({
           </h2>
         </div>
         <p className="text-xs font-semibold text-slate-400">
-          {loading ? "Checking progress…" : "Live status"}
+          {loading ? "Checking progress..." : "Live status"}
         </p>
       </div>
       <div className="mt-8 overflow-x-auto pb-2">
@@ -1312,7 +1361,7 @@ function MembershipLoading() {
       </div>
 
       <p role="status" className="sr-only">
-        Loading your application…
+        Loading your application...
       </p>
     </Card>
   );
@@ -1429,7 +1478,7 @@ function MembershipPanel({ application }: { application: Application | null }) {
               <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-sm font-black text-[#063b25]">
                 View submitted application
                 <span className="text-slate-400 transition group-open:rotate-90">
-                  →
+                  ›
                 </span>
               </summary>
 
@@ -1657,20 +1706,125 @@ function Profile({ user }: { user: User }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [profilePhoto, setProfilePhoto] = useState<string>("");
+  const [photoDraft, setPhotoDraft] = useState<string>("");
+  const [photoNotice, setPhotoNotice] = useState("");
+  const [photoError, setPhotoError] = useState("");
+  const photoInput = useRef<HTMLInputElement>(null);
+  const photoFile = useRef<File | null>(null);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+
+  function chooseProfilePhoto(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    setPhotoError("");
+    setPhotoNotice("");
+    photoFile.current = null;
+
+    if (!file) return;
+
+    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+
+    if (!allowedTypes.includes(file.type)) {
+      setPhotoError("Choose a JPG, PNG or WEBP image.");
+      event.target.value = "";
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setPhotoError("Your photo must be 5 MB or smaller.");
+      event.target.value = "";
+      return;
+    }
+
+    photoFile.current = file;
+
+    const reader = new FileReader();
+
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setPhotoDraft(reader.result);
+      } else {
+        photoFile.current = null;
+        setPhotoError("We could not preview that image. Please try another.");
+      }
+    };
+
+    reader.onerror = () => {
+      photoFile.current = null;
+      setPhotoError("We could not read that image. Please try again.");
+    };
+
+    reader.readAsDataURL(file);
+    event.target.value = "";
+  }
+
+  async function saveProfilePhoto() {
+    const file = photoFile.current;
+
+    if (!file || !photoDraft || uploadingPhoto) return;
+
+    setUploadingPhoto(true);
+    setPhotoError("");
+    setPhotoNotice("");
+
+    try {
+      await saveLocalProfilePhoto(user.uid, file);
+
+      const url = URL.createObjectURL(file);
+      setProfilePhoto(url);
+
+      window.dispatchEvent(
+        new CustomEvent("asbesoc-profile-photo-changed", {
+          detail: { uid: user.uid, photo: url },
+        }),
+      );
+
+      setPhotoDraft("");
+      photoFile.current = null;
+      setPhotoNotice("Profile photo saved successfully.");
+    } catch (caught) {
+      setPhotoError(
+        caught instanceof Error
+          ? caught.message
+          : "We could not save your photo. Please try again.",
+      );
+    } finally {
+      setUploadingPhoto(false);
+    }
+  }
 
   const lock = useRef(false);
 
   useEffect(() => {
     let active = true;
+    let objectUrl = "";
 
     getDocFromServer(doc(db, "profiles", user.uid))
-      .then((snapshot) => {
+      .then(async (snapshot) => {
         if (!active) return;
 
         if (snapshot.exists()) {
-          setName(snapshot.data().fullName || "");
-          setPhone(snapshot.data().phone || "");
+          const data = snapshot.data();
+          setName(data.fullName || "");
+          setPhone(data.phone || "");
         }
+
+        const localPhoto = await getLocalProfilePhoto(user.uid);
+        if (!active) return;
+
+        const photoUrl = localPhoto
+          ? URL.createObjectURL(localPhoto)
+          : user.photoURL || "";
+
+        if (localPhoto) objectUrl = photoUrl;
+
+        setProfilePhoto(photoUrl);
+
+        window.dispatchEvent(
+          new CustomEvent("asbesoc-profile-photo-changed", {
+            detail: { uid: user.uid, photo: photoUrl },
+          }),
+        );
 
         setLoadError("");
         setLoading(false);
@@ -1684,8 +1838,9 @@ function Profile({ user }: { user: User }) {
 
     return () => {
       active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [user.uid, revision]);
+  }, [user.uid, user.photoURL, revision]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -1706,7 +1861,6 @@ function Profile({ user }: { user: User }) {
         });
 
         await refreshUser();
-
         setNotice("Your profile has been saved.");
       } catch {
         setNotice(
@@ -1721,31 +1875,54 @@ function Profile({ user }: { user: User }) {
     }
   }
 
+  const displayedPhoto = photoDraft || profilePhoto;
+
   return (
-    <Card className="overflow-hidden">
-      <div className="border-b border-slate-100 px-6 py-5 sm:px-7">
-        <div className="flex items-center gap-4">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#063b25] text-base font-black text-white">
-            {initials(user.displayName || "", user.email)}
+    <Card className="overflow-hidden border-0 bg-white shadow-none">
+      <div className="relative overflow-hidden bg-[#063b25] px-6 py-9 sm:px-10 sm:py-11">
+        <div className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full border border-white/10" />
+        <div className="pointer-events-none absolute -right-4 -top-12 h-48 w-48 rounded-full border border-white/10" />
+
+        <div className="relative flex flex-col items-center gap-5 sm:flex-row sm:gap-7">
+          <div className="flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-full border-4 border-white/90 bg-white/10 text-3xl font-black text-white shadow-xl">
+            {displayedPhoto ? (
+              <img
+                src={displayedPhoto}
+                alt="Profile"
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              initials(user.displayName || "", user.email)
+            )}
           </div>
 
-          <div className="min-w-0">
-            <h2 className="truncate text-lg font-black text-[#063b25]">
-              {user.displayName?.trim() || "ASBESOC Member"}
+          <div className="min-w-0 text-center sm:text-left">
+            <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.25em] text-emerald-200">
+              ASBESOC Nigeria | Member Profile
+            </p>
+
+            <h2 className="break-words text-2xl font-black tracking-tight text-white sm:text-3xl">
+              {name.trim() || user.displayName?.trim() || "ASBESOC Member"}
             </h2>
 
-            <p className="truncate text-sm text-slate-400">{user.email}</p>
+            <p className="mt-2 break-all text-sm text-emerald-100/80">
+              {user.email}
+            </p>
+
+            <p className="mt-4 text-xs font-medium text-emerald-200">
+              Manage your personal information and account details
+            </p>
           </div>
         </div>
       </div>
 
-      <div className="p-6 sm:p-7">
+      <div className="px-5 py-8 sm:px-10 sm:py-10">
         {loading ? (
-          <p role="status" className="text-sm text-slate-500">
-            Loading your profile…
-          </p>
+          <div role="status" className="py-12 text-center text-sm text-slate-500">
+            Loading your profile...
+          </div>
         ) : loadError ? (
-          <>
+          <div className="py-8">
             <p role="alert" className="text-sm text-rose-700">
               {loadError}
             </p>
@@ -1759,51 +1936,178 @@ function Profile({ user }: { user: User }) {
             >
               Try again
             </button>
-          </>
+          </div>
         ) : (
-          <form onSubmit={save} aria-busy={busy}>
-            <fieldset disabled={busy} className="max-w-2xl space-y-6">
-              <legend className="sr-only">Edit your profile</legend>
+          <div className="mx-auto max-w-4xl">
+            <section
+              aria-label="Profile photo"
+              className="flex flex-col gap-5 border-b border-slate-100 pb-8 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#27805b]">
+                  Your photograph
+                </p>
 
-              <label className="block text-sm font-bold text-[#063b25]">
-                Full name
-                <input
-                  className={input}
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  autoComplete="name"
-                  required
-                  minLength={2}
-                  maxLength={120}
-                />
-              </label>
+                <h3 className="mt-2 text-lg font-extrabold text-[#063b25]">
+                  Profile picture
+                </h3>
 
-              <label className="block text-sm font-bold text-[#063b25]">
-                Phone number
-                <span className="ml-1 font-normal text-slate-400">
-                  (optional)
-                </span>
-                <input
-                  className={input}
-                  type="tel"
-                  autoComplete="tel"
-                  value={phone}
-                  onChange={(event) => setPhone(event.target.value)}
-                  maxLength={25}
-                  placeholder="+234..."
-                />
-              </label>
+                <p className="mt-1 max-w-md text-sm leading-6 text-slate-500">
+                  Use a clear photograph so your profile can be easily
+                  recognised by the ASBESOC team.
+                </p>
 
-              <div className="rounded-2xl bg-[#f7faf8] p-4 text-xs leading-6 text-slate-500">
-                Changing your profile information does not change a membership
-                application that has already been submitted for review.
+                <p className="mt-1 text-xs text-slate-400">
+                  JPG, PNG or WEBP | Maximum 5 MB
+                </p>
               </div>
 
-              <button className={primaryButton} type="submit">
-                {busy ? "Saving…" : "Save changes"}
-              </button>
-            </fieldset>
-          </form>
+              <div className="flex flex-wrap gap-3">
+                <input
+                  ref={photoInput}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={chooseProfilePhoto}
+                  className="sr-only"
+                  aria-label="Choose profile picture"
+                />
+
+                <button
+                  type="button"
+                  className={secondaryButton}
+                  onClick={() => photoInput.current?.click()}
+                >
+                  {displayedPhoto ? "Change photo" : "Choose photo"}
+                </button>
+
+                {photoDraft && (
+                  <button
+                    type="button"
+                    className={primaryButton}
+                    onClick={saveProfilePhoto}
+                    disabled={uploadingPhoto}
+                  >
+                    {uploadingPhoto ? "Saving..." : "Save photo"}
+                  </button>
+                )}
+              </div>
+            </section>
+
+            {photoError && (
+              <p role="alert" className="mt-4 text-sm text-rose-700">
+                {photoError}
+              </p>
+            )}
+
+            {photoNotice && (
+              <p role="status" className="mt-4 text-sm font-semibold text-emerald-700">
+                {photoNotice}
+              </p>
+            )}
+
+            <section className="pt-9">
+              <div className="mb-7">
+                <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#27805b]">
+                  Account details
+                </p>
+
+                <h3 className="mt-2 text-xl font-black text-[#063b25]">
+                  Personal information
+                </h3>
+
+                <p className="mt-2 text-sm text-slate-500">
+                  Keep your contact information accurate and up to date.
+                </p>
+              </div>
+
+              <form onSubmit={save} aria-busy={busy}>
+                <fieldset
+                  disabled={busy}
+                  className="grid grid-cols-1 gap-x-8 gap-y-7 sm:grid-cols-2"
+                >
+                  <legend className="sr-only">Edit your profile</legend>
+
+                  <label className="block">
+                    <span className="mb-2 block text-sm font-bold text-slate-700">
+                      Full name
+                    </span>
+
+                    <input
+                      className={`${input} w-full rounded-xl border-slate-200 bg-[#f8faf9] px-4 py-3 text-sm transition focus:border-[#27805b] focus:bg-white focus:ring-2 focus:ring-emerald-100`}
+                      value={name}
+                      onChange={(event) => setName(event.target.value)}
+                      autoComplete="name"
+                      required
+                      minLength={2}
+                      maxLength={120}
+                    />
+
+                    <span className="mt-2 block text-xs text-slate-400">
+                      Enter your full official name.
+                    </span>
+                  </label>
+
+                  <label className="block">
+                    <span className="mb-2 block text-sm font-bold text-slate-700">
+                      Phone number
+                      <span className="ml-1 font-normal text-slate-400">
+                        (optional)
+                      </span>
+                    </span>
+
+                    <input
+                      className={`${input} w-full rounded-xl border-slate-200 bg-[#f8faf9] px-4 py-3 text-sm transition focus:border-[#27805b] focus:bg-white focus:ring-2 focus:ring-emerald-100`}
+                      type="tel"
+                      autoComplete="tel"
+                      value={phone}
+                      onChange={(event) => setPhone(event.target.value)}
+                      maxLength={25}
+                      placeholder="+234..."
+                    />
+
+                    <span className="mt-2 block text-xs text-slate-400">
+                      Include your country code where possible.
+                    </span>
+                  </label>
+
+                  <div className="sm:col-span-2">
+                    <label className="mb-2 block text-sm font-bold text-slate-700">
+                      Email address
+                    </label>
+
+                    <div className="flex min-h-[48px] items-center rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-500">
+                       <span className="mr-3 text-[#27805b]">✉</span>
+                      <span className="break-all">{user.email}</span>
+                    </div>
+
+                    <p className="mt-2 text-xs text-slate-400">
+                      Your registered account email address.
+                    </p>
+                  </div>
+
+                  <div className="border-t border-slate-100 pt-5 sm:col-span-2">
+                    <p className="text-xs leading-6 text-slate-500">
+                      Updating your profile does not change a membership
+                      application that has already been submitted for review.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col gap-4 sm:col-span-2 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-xs text-slate-400">
+                      Make sure your details are correct before saving.
+                    </p>
+
+                    <button
+                      className={`${primaryButton} min-w-40 justify-center rounded-xl px-7 py-3`}
+                      type="submit"
+                    >
+                      {busy ? "Saving..." : "Save changes"}
+                    </button>
+                  </div>
+                </fieldset>
+              </form>
+            </section>
+          </div>
         )}
 
         {error && (
@@ -1815,7 +2119,7 @@ function Profile({ user }: { user: User }) {
         {notice && (
           <p
             role="status"
-            className="mt-5 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800"
+            className="mt-5 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800"
           >
             {notice}
           </p>
@@ -1824,10 +2128,6 @@ function Profile({ user }: { user: User }) {
     </Card>
   );
 }
-
-/* -------------------------------------------------------------------------- */
-/*                             ACCOUNT SETTINGS                               */
-/* -------------------------------------------------------------------------- */
 
 function AccountSettings({ user }: { user: User }) {
   return (
@@ -2041,7 +2341,7 @@ function MemberChat({ user }: { user: User }) {
                 {conversation?.status === "waiting"
                   ? "Waiting for an agent"
                   : conversation?.status === "resolved"
-                    ? "Resolved · Send a message to reopen"
+                    ? "Resolved | Send a message to reopen"
                     : "Private member support"}
               </p>
             </div>
@@ -2061,7 +2361,7 @@ function MemberChat({ user }: { user: User }) {
                   role="status"
                   className="text-sm font-semibold text-slate-500"
                 >
-                  Opening your private conversation…
+                  Opening your private conversation...
                 </p>
               </div>
             ) : messages.length === 0 ? (
@@ -2156,7 +2456,7 @@ function MemberChat({ user }: { user: User }) {
                   disabled={sending || loading}
                   maxLength={4000}
                   rows={1}
-                  placeholder="Write a message…"
+                  placeholder="Write a message..."
                   className="max-h-36 min-h-12 w-full resize-none rounded-2xl border border-slate-200 bg-[#f8faf9] px-4 py-3 text-sm leading-6 text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-emerald-700 focus:bg-white focus:ring-4 focus:ring-emerald-700/10 disabled:cursor-not-allowed disabled:opacity-60"
                 />
               </label>
@@ -2177,7 +2477,7 @@ function MemberChat({ user }: { user: User }) {
 
             <div className="mt-2 flex items-center justify-between gap-3 px-1">
               <p className="text-[10px] leading-4 text-slate-400">
-                Enter to send · Shift + Enter for a new line
+                Enter to send | Shift + Enter for a new line
               </p>
               <p className="shrink-0 text-[10px] font-semibold text-slate-400">
                 {message.length}/4000

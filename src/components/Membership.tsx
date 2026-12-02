@@ -12,6 +12,7 @@ import { submitMembership } from "../firebase/submissions";
 import { useAuth } from "../contexts/useAuth";
 import { useMembership } from "../contexts/useMembership";
 import { memberError } from "../firebase/membership";
+import { uploadNeonFile } from "../firebase/neonStorage";
 import type { User } from "firebase/auth";
 
 type NigeriaState = {
@@ -373,7 +374,7 @@ function validateForm(values: FormValues): FormErrors {
       /^0+$/.test(compactPhone.replace(/^\+/, "")))
   ) {
     errors.phone =
-      "Enter 7–15 digits. You may include a leading +, spaces or hyphens.";
+      "Enter 7-15 digits. You may include a leading +, spaces or hyphens.";
   }
 
   if (values.gender && !genderOptions.includes(values.gender)) {
@@ -435,7 +436,7 @@ const focusClass =
   "focus-visible:outline-none focus-visible:ring-2 " +
   "focus-visible:ring-emerald-700 focus-visible:ring-offset-2";
 
-function Membership({ user }: { user: User }) {
+function Membership({ user, preview = false }: { user: User; preview?: boolean }) {
   const [values, setValues] =
     useState<FormValues>(() => ({ ...createEmptyForm(), fullName: user.displayName || "", email: user.email || "" }));
 
@@ -447,6 +448,10 @@ function Membership({ user }: { user: User }) {
   const [submitted, setSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  const [identityFile, setIdentityFile] = useState<File | null>(null);
+  const [showIdentityInfo, setShowIdentityInfo] = useState(false);
+  const identityInputRef = useRef<HTMLInputElement>(null);
+const [identityPreviewUrl, setIdentityPreviewUrl] = useState<string | null>(null);
 
   const submissionLock = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
@@ -566,6 +571,11 @@ function Membership({ user }: { user: User }) {
   ) {
     event.preventDefault();
 
+    if (preview) {
+      setSubmitError("This is a local preview. Applications cannot be submitted here.");
+      return;
+    }
+
     if (submissionLock.current) return;
 
     setAttempted(true);
@@ -586,6 +596,11 @@ function Membership({ user }: { user: User }) {
       return;
     }
 
+    if (!identityFile) {
+      setSubmitError("Upload a clear proof-of-identity document before submitting.");
+      return;
+    }
+
     submissionLock.current = true;
     setIsSubmitting(true);
 
@@ -593,6 +608,7 @@ function Membership({ user }: { user: User }) {
       values[name].trim();
 
     try {
+      const identityDocumentKey = await uploadNeonFile("identity", identityFile);
       await submitMembership({
         fullName: value("fullName"),
         dateOfBirth: value("dateOfBirth"),
@@ -621,6 +637,7 @@ function Membership({ user }: { user: User }) {
         ],
         skills: value("skills"),
         referralSource: value("referralSource"),
+        identityDocumentKey,
       });
 
       setSubmitted(true);
@@ -771,6 +788,13 @@ function Membership({ user }: { user: User }) {
         </section>
 
         {/* Application card */}
+        {preview && (
+          <div role="status" className="mt-6 rounded-2xl border border-amber-300 bg-amber-50 px-5 py-4 text-sm leading-6 text-amber-950">
+            <strong>LOCAL PREVIEW MODE</strong>
+            <p>You are viewing the real membership application form with sample applicant details. Document selection stays in this browser. No document will be uploaded and no application will be submitted.</p>
+          </div>
+        )}
+
         <form
           ref={formRef}
           onSubmit={handleSubmit}
@@ -1088,6 +1112,231 @@ function Membership({ user }: { user: User }) {
                   </div>
                 </FormSection>
 
+                  <div className="min-w-0 sm:col-span-2">
+                    <div className="space-y-3">
+                      <label htmlFor="membership-identity-document" className="block text-sm font-semibold text-[#163d31]">
+                        Proof of identity <span className="text-rose-700">*</span>
+                      </label>
+
+                      <div className="rounded-2xl border border-dashed border-[#7b9b89] bg-gradient-to-br from-[#f5faf6] to-white p-5 sm:p-6">
+                        <div className="flex flex-col items-center text-center">
+                          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#e3eee6] text-[#1b4332]">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-7 w-7">
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M12 16V4m0 0L8 8m4-4 4 4M4 16.5v2A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-2" />
+                            </svg>
+                          </div>
+
+                          <p className="mt-4 text-sm font-semibold text-[#163d31]">Upload your identification document</p>
+                          <p className="mt-1 max-w-sm text-xs leading-5 text-slate-500">
+                            Choose a clear image or PDF of a valid government-issued ID.
+                          </p>
+
+                          <button
+  type="button"
+  onClick={() => setShowIdentityInfo(true)}
+  disabled={isSubmitting}
+  className="inline-flex items-center justify-center rounded-xl bg-[#1B4332] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#143629] disabled:cursor-not-allowed disabled:opacity-60"
+>
+  Choose document
+</button>
+
+                          <p className="mt-3 text-[11px] font-medium tracking-wide text-slate-500">
+                            JPG | PNG | WEBP | PDF <span className="mx-1 text-[#d97732]">|</span> MAXIMUM 10 MB
+                          </p>
+                        </div>
+
+                        <input
+                          id="membership-identity-document"
+                          ref={identityInputRef}
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp,application/pdf"
+                          disabled={isSubmitting}
+                          onChange={(event) => {
+                            const selectedFile = event.target.files?.[0] || null;
+                            setIdentityFile(selectedFile);
+                            setIdentityPreviewUrl(null);
+
+                            if (selectedFile) {
+                              const reader = new FileReader();
+                              reader.onload = () => setIdentityPreviewUrl(String(reader.result));
+                              reader.readAsDataURL(selectedFile);
+                            }
+                          }}
+                          className="sr-only"
+                          required
+                        />
+                      </div>
+
+                      {identityFile && (
+                        <div className="space-y-3">
+                          <div className="flex items-center gap-3 rounded-xl border border-[#c9ddce] bg-[#f3f8f4] p-3">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e0eee3] text-[#1b4332]">
+                              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-5 w-5">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M7 3.75h6l4 4v12.5H7a2 2 0 0 1-2-2v-12.5a2 2 0 0 1 2-2Z" />
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M13 3.75v4h4M8.5 13h7M8.5 16.5h5" />
+                              </svg>
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm font-semibold text-[#163d31]">{identityFile.name}</p>
+                              <p className="mt-0.5 text-xs text-slate-500">
+                                {(identityFile.size / (1024 * 1024)).toFixed(2)} MB | Selected successfully
+                              </p>
+                            </div>
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5 shrink-0 text-emerald-700">
+                              <path strokeLinecap="round" strokeLinejoin="round" d="m5 12 4 4L19 6" />
+                            </svg>
+                          </div>
+
+                          {identityPreviewUrl && identityFile.type.startsWith("image/") && (
+                            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 p-3">
+                              <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-[#1b4332]">Image preview</p>
+                              <img
+                                src={identityPreviewUrl}
+                                alt="Preview of selected proof of identity"
+                                className="mx-auto max-h-80 max-w-full rounded-xl object-contain"
+                              />
+                            </div>
+                          )}
+
+                          {identityPreviewUrl && identityFile.type === "application/pdf" && (
+                            <div className="rounded-xl border border-[#c9ddce] bg-white p-4">
+                              <p className="text-sm font-semibold text-[#163d31]">PDF document ready to view</p>
+                              <a
+                                href={identityPreviewUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="mt-3 inline-flex items-center gap-2 rounded-lg bg-[#1b4332] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#245740]"
+                              >
+                                View PDF
+                                <span aria-hidden="true">â†—</span>
+                              </a>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      <p className="flex items-start gap-2 text-xs leading-5 text-slate-500">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="mt-0.5 h-4 w-4 shrink-0 text-[#1b4332]">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M7 10V7a5 5 0 0 1 10 0v3m-12 0h14v10H5V10Z" />
+                        </svg>
+                        Your document is private and accessible only to you and authorised ASBESOC administrators.
+                      </p>
+                    </div>
+                  </div>
+
+                {showIdentityInfo && (
+                  <div
+                    className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-[#102b21]/70 px-4 py-6 backdrop-blur-sm"
+                    onClick={() => setShowIdentityInfo(false)}
+                  >
+                    <div
+                      role="dialog"
+                      aria-modal="true"
+                      aria-labelledby="identity-info-title"
+                      className="my-auto w-full max-w-lg overflow-hidden rounded-3xl border border-white/70 bg-white shadow-2xl"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <div className="relative bg-[#1B4332] px-6 py-6 text-white sm:px-7">
+                        <div className="absolute left-0 top-0 h-1 w-full bg-[#D97732]" />
+
+                        <div className="flex items-center gap-4">
+                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/10">
+                            <svg
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.7"
+                              className="h-6 w-6"
+                              aria-hidden="true"
+                            >
+                              <path d="M7 3.75h7l5 5v11.5H7a2 2 0 0 1-2-2v-12.5a2 2 0 0 1 2-2Z" />
+                              <path d="M14 3.75v5h5M9 13h6M9 16.5h6" />
+                            </svg>
+                          </div>
+
+                          <div>
+                            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-white/65">
+                              ASBESOC Membership
+                            </p>
+                            <h3 id="identity-info-title" className="mt-1 text-lg font-bold leading-snug sm:text-xl">
+                              Government-Issued Identification Required
+                            </h3>
+                          </div>
+                        </div>
+
+                        <p className="mt-4 text-sm leading-6 text-white/80">
+                          To complete your membership application, please provide a valid government-issued photo identification document.
+                        </p>
+                      </div>
+
+                      <div className="p-6 sm:p-7">
+                        <h4 className="text-sm font-bold text-[#1B4332]">
+                          Examples of accepted identification
+                        </h4>
+
+                        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          {[
+                            "National Identity Card",
+                            "International Passport",
+                            "Government-Issued Driver's Licence",
+                            "Permanent Resident Card",
+                            "Voter Identification Card",
+                            "Other Official Government-Issued Photo ID"
+                          ].map((document) => (
+                            <div
+                              key={document}
+                              className="flex items-center gap-3 rounded-xl border border-[#e7eee9] bg-[#f8faf8] px-3 py-3"
+                            >
+                              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#e8f0eb] text-[#1B4332]">
+                                <svg
+                                  viewBox="0 0 20 20"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="2"
+                                  className="h-4 w-4"
+                                  aria-hidden="true"
+                                >
+                                  <path d="m4 10 4 4 8-8" />
+                                </svg>
+                              </span>
+                              <span className="text-xs font-medium leading-5 text-slate-700">
+                                {document}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="mt-5 rounded-xl border border-[#f0dfcf] bg-[#fff9f3] p-4">
+                          <p className="text-xs leading-5 text-slate-600">
+                            Please ensure your document is valid, clear and readable, with your photograph and personal details visible. Accepted formats: JPG, PNG, WebP or PDF.
+                          </p>
+                        </div>
+
+                        <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                          <button
+                            type="button"
+                            onClick={() => setShowIdentityInfo(false)}
+                            className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-50"
+                          >
+                            Cancel
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowIdentityInfo(false);
+                              identityInputRef.current?.click();
+                            }}
+                            disabled={isSubmitting}
+                            className="rounded-xl bg-[#1B4332] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#143629] disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            Continue to Upload
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
                 <FormSection
                   number="04"
                   title="Review & submit"
@@ -1231,7 +1480,7 @@ function Membership({ user }: { user: User }) {
                       />
                     </svg>
 
-                    Submitting…
+                    SubmittingÃ¢â‚¬Â¦
                   </>
                 ) : (
                   <>
@@ -1261,7 +1510,7 @@ function Membership({ user }: { user: User }) {
             to="/dashboard"
             className={`inline-flex min-h-11 items-center gap-2 rounded-lg px-4 text-sm font-semibold text-[#063b25] transition hover:bg-emerald-100/60 ${focusClass}`}
           >
-            <span aria-hidden="true">←</span>
+            <span aria-hidden="true">&gt;</span>
             Back to Dashboard
           </NavLink>
         </div>
@@ -1527,6 +1776,16 @@ function CheckIcon({
   );
 }
 
+export function MembershipPreview() {
+  const previewUser = {
+    uid: "local-membership-preview",
+    displayName: "Preview Applicant",
+    email: "preview@asbesoc.local",
+  } as User;
+
+  return <Membership user={previewUser} preview />;
+}
+
 function MembershipPage() {
   const { user } = useAuth();
   return user ? <ApplicationGate key={user.uid} user={user} /> : null;
@@ -1537,9 +1796,11 @@ function ApplicationGate({ user }: { user: User }) {
   if (!loading && !error && !application) return <Membership user={user} />;
   return <main className="min-h-[65vh] bg-[#f3f7f3] px-4 py-12"><section className="mx-auto max-w-2xl space-y-5 rounded-3xl border border-emerald-900/10 bg-white p-8 text-[#063b25]">
     <h1 className="text-3xl font-bold">Membership application</h1>
-    {loading ? <p role="status">Checking your application…</p> : error ? <><p role="alert">{error}</p><button className="min-h-11 rounded-xl bg-[#063b25] px-5 py-3 text-white" onClick={retry}>Try again</button></> : <p>Your application has been saved. You can view it and follow its review status in your dashboard.</p>}
+    {loading ? <p role="status">Checking your applicationÃ¢â‚¬Â¦</p> : error ? <><p role="alert">{error}</p><button className="min-h-11 rounded-xl bg-[#063b25] px-5 py-3 text-white" onClick={retry}>Try again</button></> : <p>Your application has been saved. You can view it and follow its review status in your dashboard.</p>}
     <NavLink className="inline-flex min-h-11 items-center font-semibold underline" to="/dashboard/membership">View membership dashboard</NavLink>
   </section></main>;
 }
 
 export default MembershipPage;
+
+

@@ -12,10 +12,10 @@ service cloud.firestore {
     }
     function location(data) {
       return text(data.country, 1, 120)
-        && text(data.get('state', ''), 0, 120)
-        && text(data.get('lga', ''), 0, 120)
-        && text(data.get('region', ''), 0, 120)
-        && text(data.get('city', ''), 0, 120);
+        && (!('state' in data) || text(data.state, 0, 120))
+        && (!('lga' in data) || text(data.lga, 0, 120))
+        && (!('region' in data) || text(data.region, 0, 120))
+        && (!('city' in data) || text(data.city, 0, 120));
     }
     function contact(data) {
       return text(data.email, 3, 254) && text(data.phone, 7, 40) && location(data);
@@ -27,11 +27,35 @@ service cloud.firestore {
     match /profiles/{uid} {
       allow get: if verified() && (request.auth.uid == uid || admin());
       allow list: if admin();
-      allow create, update: if verified() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['fullName', 'phone', 'updatedAt'])
-        && text(request.resource.data.fullName, 2, 120)
-        && text(request.resource.data.phone, 0, 25)
+
+      allow create, update: if verified()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly([
+          'fullName',
+          'phone',
+          'photoKey',
+          'identityDocumentKey',
+          'updatedAt'
+        ])
+        && request.resource.data.keys().hasAll(['updatedAt'])
+        && request.resource.data.keys().hasAny([
+          'fullName',
+          'phone',
+          'photoKey',
+          'identityDocumentKey'
+        ])
+        && (!('fullName' in request.resource.data)
+          || text(request.resource.data.fullName, 2, 120))
+        && (!('phone' in request.resource.data)
+          || text(request.resource.data.phone, 0, 25))
+        && (!('photoKey' in request.resource.data)
+          || (request.resource.data.photoKey is string
+            && request.resource.data.photoKey.matches('^' + uid + '/.*')))
+        && (!('identityDocumentKey' in request.resource.data)
+          || (request.resource.data.identityDocumentKey is string
+            && request.resource.data.identityDocumentKey.matches('^' + uid + '/.*')))
         && request.resource.data.updatedAt == request.time;
+
       allow delete: if false;
     }
     match /membershipApplications/{applicationId} {
@@ -100,13 +124,20 @@ service cloud.firestore {
           'membershipInterests',
           'skills',
           'referralSource',
+          'identityDocumentKey',
           'userId',
           'status',
           'paymentStatus',
           'certificateStatus',
           'submissionType',
           'createdAt'
+
         ])
+        && (!('identityDocumentKey' in request.resource.data)
+          || (request.resource.data.identityDocumentKey is string
+            && request.resource.data.identityDocumentKey.size() <= 300
+            && request.resource.data.identityDocumentKey.matches('^' + request.auth.uid + '/[^/]+$')))
+
 
         && requiredText(
           request.resource.data,

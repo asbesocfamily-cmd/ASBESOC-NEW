@@ -721,7 +721,7 @@ function SubmissionList({ section }: { section: Section }) {
                     ))}
                   </dl>
 
-                  {section.id === "membershipApplications" && <ApplicationReview id={row.id} status={String(row.data.status)} linked={typeof row.data.userId === "string"} onSaved={refresh} />}
+                  {section.id === "membershipApplications" && <ApplicationReview id={row.id} status={String(row.data.status)} linked={typeof row.data.userId === "string"} identityKey={typeof row.data.identityDocumentKey === "string" ? row.data.identityDocumentKey : undefined} onSaved={refresh} />}
 
                   <p className="mt-6 break-all border-t border-slate-100 pt-4 text-xs text-slate-400">
                     Reference: {row.id}

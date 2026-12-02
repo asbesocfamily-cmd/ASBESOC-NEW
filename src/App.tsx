@@ -6,7 +6,7 @@ import Hero from "./components/Hero";
 import About from "./components/About";
 import Programs from "./components/Programs";
 import Projects from "./components/Projects";
-import Membership from "./components/Membership";
+import Membership, { MembershipPreview } from "./components/Membership";
 import Contact from "./components/Contact";
 import Footer from "./components/Footer";
 import RequireAuth from "./components/RequireAuth";
@@ -90,6 +90,10 @@ function App() {
           >
             <Route path="/verify-email" element={<VerifyEmail />} />
           </Route>
+
+          {import.meta.env.DEV && (
+            <Route path="/membership-preview" element={<MembershipPreview />} />
+          )}
 
           {/* Login and verified email required */}
           <Route element={<RequireAuth />}>
