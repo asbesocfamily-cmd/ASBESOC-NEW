@@ -1,4 +1,4 @@
-import { defineConfig, type Plugin } from "vite";
+﻿import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import fs from "node:fs";
@@ -80,6 +80,10 @@ function rootJpgAssets(): Plugin {
 
 export default defineConfig({
   base: "/",
+
+  preview: {
+    allowedHosts: ["asbesoc-new.onrender.com"],
+  },
 
   plugins: [
     react(),
