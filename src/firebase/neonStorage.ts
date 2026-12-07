@@ -1,6 +1,6 @@
 import { auth } from "./firebaseConfig";
 
-const apiBase = String(import.meta.env.VITE_MEDIA_API_URL || "").replace(/\/$/, "");
+const apiBase = String(import.meta.env.VITE_STORAGE_API_URL || "").replace(/\/$/, "");
 
 export type NeonStorageType = "profile" | "identity";
 

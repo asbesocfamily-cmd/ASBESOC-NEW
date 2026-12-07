@@ -29,6 +29,7 @@ jobs:
       - run: npm run build
         env:
           VITE_MEDIA_API_URL: https://asbesoc-media.asbesocngo.workers.dev
+          VITE_STORAGE_API_URL: https://asbesoc-storage-api.onrender.com
           VITE_MEMBERSHIP_SERVICE_ENABLED: "false"
           VITE_WEBSITE_ANALYTICS_ENABLED: "false"
           VITE_FIREBASE_APPCHECK_SITE_KEY: ${{ vars.FIREBASE_APPCHECK_SITE_KEY }}
