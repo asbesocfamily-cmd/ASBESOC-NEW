@@ -232,6 +232,456 @@ service cloud.firestore {
         && request.resource.data.reviewedAt == request.time
         && text(request.resource.data.reviewNote, request.resource.data.status == 'rejected' ? 1 : 0, 2000)
         && getAfter(/databases/$(database)/documents/membershipApplications/$(applicationId)/reviews/$(request.resource.data.status)).data.createdAt == request.time;
+
+      // A member may attach proof of identity to their own pending application.
+      allow update: if isOwner(applicationId)
+        && resource.data.status in ['pending', 'under_review']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['identityDocumentKey'])
+        && request.resource.data.identityDocumentKey is string
+        && request.resource.data.identityDocumentKey.size() <= 300
+        && request.resource.data.identityDocumentKey.matches('^' + request.auth.uid + '/[^/]+
+        allow read: if admin() || (verified() && request.auth.uid == applicationId);
+        allow create: if admin()
+          && request.resource.data.keys().hasOnly(['status', 'previousStatus', 'note', 'reviewedBy', 'createdAt'])
+          && request.resource.data.status == decision
+          && request.resource.data.previousStatus == get(/databases/$(database)/documents/membershipApplications/$(applicationId)).data.status
+          && reviewTransition(request.resource.data.previousStatus, decision)
+          && request.resource.data.reviewedBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && getAfter(/databases/$(database)/documents/membershipApplications/$(applicationId)).data.status == decision
+          && getAfter(/databases/$(database)/documents/membershipApplications/$(applicationId)).data.reviewNote == request.resource.data.note
+          && getAfter(/databases/$(database)/documents/membershipApplications/$(applicationId)).data.reviewedAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+    match /supportRequests/{id} {
+      allow read: if admin();
+      allow create: if
+        request.resource.data.keys().hasAll([
+          'email',
+          'phone',
+          'supportType',
+          'anonymous',
+          'country',
+          'supportDescription',
+          'status',
+          'createdAt',
+          'submissionType'
+        ])
+
+        && request.resource.data.keys().hasOnly([
+          'fullNameOrOrganization',
+          'email',
+          'phone',
+          'supportType',
+          'anonymous',
+          'country',
+          'state',
+          'lga',
+          'region',
+          'city',
+          'supportDescription',
+          'message',
+          'status',
+          'createdAt',
+          'submissionType'
+        ])
+
+        && request.resource.data.status == 'new'
+
+        && validMetadata(
+          request.resource.data,
+          'support'
+        )
+
+        && request.resource.data.anonymous is bool
+
+        && (
+          (
+            request.resource.data.anonymous == true
+
+            && optionalText(
+              request.resource.data,
+              'fullNameOrOrganization',
+              200
+            )
+          )
+          ||
+          (
+            request.resource.data.anonymous == false
+
+            && requiredText(
+              request.resource.data,
+              'fullNameOrOrganization',
+              200
+            )
+          )
+        )
+
+        && validEmail(request.resource.data)
+
+        && validPhone(request.resource.data)
+
+        && validLocation(request.resource.data)
+
+        && request.resource.data.supportType in [
+          'Financial Support',
+          'Material / Equipment',
+          'Food / Clothing / Essential Supplies',
+          'Volunteer Time / Community Service',
+          'Technical Expertise',
+          'Training / Professional Services',
+          'Educational Materials / Scholarships',
+          'Healthcare / Medical Supplies',
+          'Land / Buildings / Facilities',
+          'Transport / Logistics',
+          'Media / Publicity / Advocacy',
+          'Programme Support',
+          'Other'
+        ]
+
+        && requiredText(
+          request.resource.data,
+          'supportDescription',
+          3000
+        )
+
+        && optionalText(
+          request.resource.data,
+          'message',
+          3000
+        );
+      allow update: if admin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'updatedBy'])
+        && request.resource.data.status in ['new', 'in_progress', 'closed']
+        && request.resource.data.updatedAt == request.time && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if false;
+    }
+    match /partnershipRequests/{id} {
+      allow read: if admin();
+      allow create: if
+        request.resource.data.keys().hasAll([
+          'organization',
+          'organizationType',
+          'contactPerson',
+          'jobTitle',
+          'email',
+          'phone',
+          'country',
+          'areasOfInterest',
+          'partnershipMethods',
+          'status',
+          'createdAt',
+          'submissionType'
+        ])
+
+        && request.resource.data.keys().hasOnly([
+          'organization',
+          'organizationType',
+          'contactPerson',
+          'jobTitle',
+          'email',
+          'phone',
+          'website',
+          'nationality',
+          'country',
+          'state',
+          'lga',
+          'region',
+          'city',
+          'areasOfInterest',
+          'partnershipMethods',
+          'message',
+          'status',
+          'createdAt',
+          'submissionType'
+        ])
+
+        && request.resource.data.status == 'new'
+
+        && validMetadata(
+          request.resource.data,
+          'partnership'
+        )
+
+        && requiredText(
+          request.resource.data,
+          'organization',
+          200
+        )
+
+        && request.resource.data.organizationType in [
+          'NGO / CSO',
+          'Government Institution',
+          'Private Sector / Business',
+          'Foundation / Donor Organization',
+          'Community-Based Organization',
+          'Academic Institution',
+          'International Organization',
+          'Other'
+        ]
+
+        && requiredText(
+          request.resource.data,
+          'contactPerson',
+          150
+        )
+
+        && requiredText(
+          request.resource.data,
+          'jobTitle',
+          150
+        )
+
+        && validEmail(request.resource.data)
+
+        && validPhone(request.resource.data)
+
+        && optionalText(
+          request.resource.data,
+          'website',
+          500
+        )
+
+        && optionalText(
+          request.resource.data,
+          'nationality',
+          100
+        )
+
+        && validLocation(request.resource.data)
+
+        && validChoices(
+          request.resource.data.areasOfInterest,
+          [
+            'Peace Building and Behavioural Change',
+            'Entrepreneurship / Empowerment',
+            'Human Capital Development',
+            'Advocacy',
+            'Research / Training',
+            'Community Development',
+            'Housing',
+            'Other'
+          ]
+        )
+
+        && validChoices(
+          request.resource.data.partnershipMethods,
+          [
+            'Technical Support',
+            'Financial Partnership',
+            'Programme Implementation',
+            'Training / Capacity Building',
+            'Research / Knowledge Sharing',
+            'Community Mobilization',
+            'Other'
+          ]
+        )
+
+        && optionalText(
+          request.resource.data,
+          'message',
+          3000
+        );
+      allow update: if admin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'updatedBy'])
+        && request.resource.data.status in ['new', 'in_progress', 'closed']
+        && request.resource.data.updatedAt == request.time && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if false;
+    }
+
+    function isOwner(uid) { return verified() && request.auth.uid == uid; }
+    function requiredText(data, field, limit) {
+      return data[field] is string
+        && data[field].size() > 0
+        && data[field].size() <= limit
+        && data[field].matches('[\\s\\S]*\\S[\\s\\S]*');
+    }
+
+    function optionalText(data, field, limit) {
+      return !(field in data)
+        || (
+          data[field] is string
+          && data[field].size() <= limit
+        );
+    }
+
+    function validEmail(data) {
+      return requiredText(data, 'email', 254)
+        && data.email.matches(
+          '^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$'
+        );
+    }
+
+    function validPhone(data) {
+      return requiredText(data, 'phone', 40)
+        && data.phone.matches('^[+]?[0-9(). -]{7,39}$')
+        && data.phone.matches('.*[1-9].*');
+    }
+
+    function validMetadata(data, type) {
+      return data.submissionType == type
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
+    }
+
+    function validLocation(data) {
+      return requiredText(data, 'country', 100)
+        && (
+          (
+            data.country.lower() == 'nigeria'
+            && requiredText(data, 'state', 100)
+            && requiredText(data, 'lga', 100)
+            && !data.keys().hasAny(['region', 'city'])
+          )
+          ||
+          (
+            data.country.lower() != 'nigeria'
+            && requiredText(data, 'region', 100)
+            && requiredText(data, 'city', 100)
+            && !data.keys().hasAny(['state', 'lga'])
+          )
+        );
+    }
+
+    function validChoices(values, allowed) {
+      return values is list
+        && values.size() <= allowed.size()
+        && values.hasOnly(allowed)
+        && values.toSet().size() == values.size();
+    }
+
+
+
+    function ownChat(uid) { return verified() && request.auth.uid == uid; }
+    function certified() {
+      let member = get(/databases/$(database)/documents/memberships/$(request.auth.uid)).data;
+      return verified() && member.status == 'active' && member.startsAt <= request.time && member.expiresAt > request.time;
+    }
+    match /memberships/{uid} {
+      allow get: if isOwner(uid) || admin();
+      allow list: if admin();
+      allow write: if false;
+    }
+    match /paymentOrders/{id} { allow read: if admin() || (verified() && resource.data.uid == request.auth.uid); allow write: if false; }
+    match /certificates/{id} { allow read: if admin() || (verified() && resource.data.uid == request.auth.uid); allow write: if false; }
+    match /membershipAudit/{id} { allow read: if admin(); allow write: if false; }
+    match /membershipReminders/{uid}/items/{id} { allow read: if isOwner(uid) || admin(); allow write: if false; }
+    function approved() { return verified() && get(/databases/$(database)/documents/membershipApplications/$(request.auth.uid)).data.status == 'approved'; }
+    function page(id) { return id in ['home','about','programs','projects','gallery','contact','footer']; }
+    match /memberChats/{uid} {
+      allow get: if admin() || ownChat(uid);
+      allow list: if admin();
+      allow create: if ownChat(uid)
+        && request.resource.data.keys().hasOnly(['memberId','memberEmail','memberName','status','createdAt','updatedAt'])
+        && request.resource.data.memberId == uid && request.resource.data.memberEmail == request.auth.token.email
+        && text(request.resource.data.memberName,1,150) && request.resource.data.status == 'waiting'
+        && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
+      allow update: if (admin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt','lastAdminMessageAt','adminReadAt','aiEpoch','aiEscalated'])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['aiEpoch']) || request.resource.data.aiEpoch == resource.data.get('aiEpoch',0) + 1)
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['aiEscalated']) || request.resource.data.aiEscalated == false)
+        && request.resource.data.status in ['waiting','active','resolved']
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['updatedAt']) || request.resource.data.updatedAt == request.time)
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastAdminMessageAt']) || request.resource.data.lastAdminMessageAt == request.time)
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['adminReadAt']) || request.resource.data.adminReadAt == request.time))
+        || (ownChat(uid) && (
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberReadAt','memberReadMessageId'])
+            && request.resource.data.memberReadMessageId is string
+            && request.resource.data.memberReadAt is timestamp
+            && request.resource.data.memberReadAt <= resource.data.lastAdminMessageAt
+            && (resource.data.get('memberReadAt', null) == null || request.resource.data.memberReadAt >= resource.data.memberReadAt)
+            && get(/databases/$(database)/documents/memberChats/$(uid)/messages/$(request.resource.data.memberReadMessageId)).data.senderRole == 'admin'
+            && get(/databases/$(database)/documents/memberChats/$(uid)/messages/$(request.resource.data.memberReadMessageId)).data.createdAt == request.resource.data.memberReadAt)
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt','lastMemberMessageAt','acknowledgedAt'])
+            && request.resource.data.updatedAt == request.time && request.resource.data.lastMemberMessageAt == request.time
+            && request.resource.data.status == (resource.data.get('status','active') == 'resolved' ? 'waiting' : resource.data.get('status','active'))
+            && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['acknowledgedAt']) ||
+              (resource.data.get('acknowledgedAt',null) == null && resource.data.get('lastMemberMessageAt',null) == null && resource.data.get('status','active') == 'waiting'
+                && request.resource.data.acknowledgedAt == request.time
+                && getAfter(/databases/$(database)/documents/memberChats/$(uid)/messages/support-ack).data.createdAt == request.time))
+          )));
+      allow delete: if false;
+      match /messages/{id} {
+        allow read: if admin() || ownChat(uid);
+        allow create: if request.resource.data.keys().hasOnly(['senderId','senderRole','text','createdAt'])
+          && request.resource.data.createdAt == request.time && text(request.resource.data.text,1,4000)
+          && ((admin() && request.resource.data.senderId == request.auth.uid && request.resource.data.senderRole == 'admin'
+                && getAfter(/databases/$(database)/documents/memberChats/$(uid)).data.lastAdminMessageAt == request.time)
+            || (ownChat(uid) && request.resource.data.senderId == uid && request.resource.data.senderRole == 'member'
+                && getAfter(/databases/$(database)/documents/memberChats/$(uid)).data.lastMemberMessageAt == request.time)
+            || (ownChat(uid) && id == 'support-ack' && request.resource.data.senderId == 'system' && request.resource.data.senderRole == 'system'
+              && request.resource.data.text == 'Thank you for contacting ASBESOC. Your message has been received. An agent will be with you as soon as one is available.'
+              && get(/databases/$(database)/documents/memberChats/$(uid)).data.get('acknowledgedAt',null) == null
+              && get(/databases/$(database)/documents/memberChats/$(uid)).data.get('lastMemberMessageAt',null) == null
+              && get(/databases/$(database)/documents/memberChats/$(uid)).data.status == 'waiting'
+              && getAfter(/databases/$(database)/documents/memberChats/$(uid)).data.lastMemberMessageAt == request.time
+              && getAfter(/databases/$(database)/documents/memberChats/$(uid)).data.acknowledgedAt == request.time));
+        allow update, delete: if false;
+      }
+    }
+    match /broadcasts/{id} {
+      allow read: if admin() || (verified() && resource.data.published == true &&
+        (resource.data.audience == 'all_members' || (resource.data.audience == 'approved_members' && approved())));
+      allow create, update: if admin() && text(request.resource.data.title,1,180) && text(request.resource.data.body,1,6000)
+        && request.resource.data.published is bool && request.resource.data.audience in ['all_members','approved_members']
+        && request.resource.data.priority in ['normal','important','urgent'];
+      allow delete: if admin();
+    }
+    match /memberFeed/{id} {
+      allow read: if admin() || (verified() && resource.data.published == true
+        && (resource.data.type != 'training' || certified()));
+      allow create, update: if admin() && text(request.resource.data.title,1,180) && text(request.resource.data.body,1,10000)
+        && request.resource.data.published is bool && request.resource.data.type in ['announcement','training','opportunity'];
+      allow delete: if admin();
+    }
+    match /siteContent/{id} {
+      allow get: if page(id);
+      allow list: if admin();
+      allow create, update: if admin() && page(id) && request.resource.data.keys().hasOnly(['content','updatedAt'])
+        && request.resource.data.content is map && request.resource.data.updatedAt == request.time;
+      allow delete: if admin();
+    }
+    match /siteMedia/{id} {
+      allow get: if id in ['home','programs','gallery'];
+      allow list: if admin();
+      allow write: if admin();
+    }
+    match /siteDrafts/{id} { allow read, write: if admin(); }
+    match /galleryItems/{id} {
+      allow read: if true;
+      allow create, update: if admin()
+        && request.resource.data.keys().hasOnly(['id','kind','url','title','alt','caption','description','category','album','createdAt','updatedAt'])
+        && request.resource.data.id == id
+        && request.resource.data.kind in ['image','video']
+        && request.resource.data.url is string
+        && request.resource.data.url.matches('https://(res[.]cloudinary[.]com|firebasestorage[.]googleapis[.]com)/.*')
+        && getAfter(/databases/$(database)/documents/media/$(id)).data.scope == 'public'
+        && getAfter(/databases/$(database)/documents/media/$(id)).data.state == 'ready'
+        && getAfter(/databases/$(database)/documents/media/$(id)).data.published == true
+        && request.resource.data.url == getAfter(/databases/$(database)/documents/media/$(id)).data.url;
+      allow delete: if admin();
+    }
+    match /media/{id} {
+      allow read: if admin();
+      allow create: if admin() && request.resource.data.scope in ['public','members','approved_members']
+        && request.resource.data.path.matches('media/' + request.resource.data.scope + '/' + id + '/[^/]+')
+        && request.resource.data.state == 'uploading' && request.resource.data.uses == []
+        && request.resource.data.createdAt == request.time && request.resource.data.uploadedBy == request.auth.uid;
+      allow update: if admin() && request.resource.data.path == resource.data.path && request.resource.data.scope == resource.data.scope
+        && request.resource.data.state in ['uploading','ready','failed','deleting'] && request.resource.data.uses is list;
+      allow delete: if admin() && resource.data.state == 'deleting' && resource.data.uses == [];
+    }
+    match /adminActivity/{id} {
+      allow read: if admin();
+      allow create: if admin() && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /{document=**} { allow read, write: if false; }
+  }
+}
+);
       allow delete: if false;
       match /reviews/{decision} {
         allow read: if admin() || (verified() && request.auth.uid == applicationId);
