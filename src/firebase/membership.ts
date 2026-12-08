@@ -4,6 +4,7 @@ import {
   runTransaction,
   serverTimestamp,
   setDoc,
+  updateDoc,
 } from "firebase/firestore";
 import { auth, db } from "./firebaseConfig";
 import type { MembershipSubmission } from "./submissions";
@@ -447,4 +448,22 @@ export async function saveMemberPhotoKey(key: string) {
     photoKey: key,
     updatedAt: serverTimestamp(),
   }, { merge: true });
+}
+
+export async function attachApplicationIdentityDocument(key: string) {
+  const user = auth.currentUser;
+
+  if (!user?.emailVerified) {
+    throw new Error(
+      "ASBESOC: Verify your email before uploading proof of identity.",
+    );
+  }
+
+  if (!key || !key.startsWith(`${user.uid}/`) || key.length > 300) {
+    throw new Error("ASBESOC: Invalid identity document reference.");
+  }
+
+  await updateDoc(doc(db, "membershipApplications", user.uid), {
+    identityDocumentKey: key,
+  });
 }
