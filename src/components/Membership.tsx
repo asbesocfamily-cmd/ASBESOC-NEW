@@ -11,7 +11,10 @@ import { NavLink } from "react-router-dom";
 import { submitMembership } from "../firebase/submissions";
 import { useAuth } from "../contexts/useAuth";
 import { useMembership } from "../contexts/useMembership";
-import { memberError } from "../firebase/membership";
+import {
+  attachApplicationIdentityDocument,
+  memberError,
+} from "../firebase/membership";
 import { uploadNeonFile } from "../firebase/neonStorage";
 import type { User } from "firebase/auth";
 
@@ -448,6 +451,7 @@ function Membership({ user, preview = false }: { user: User; preview?: boolean }
   const [submitted, setSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  const [submitNotice, setSubmitNotice] = useState("");
   const [identityFile, setIdentityFile] = useState<File | null>(null);
   const [showIdentityInfo, setShowIdentityInfo] = useState(false);
   const identityInputRef = useRef<HTMLInputElement>(null);
@@ -596,11 +600,6 @@ const [identityPreviewUrl, setIdentityPreviewUrl] = useState<string | null>(null
       return;
     }
 
-    if (!identityFile) {
-      setSubmitError("Upload a clear proof-of-identity document before submitting.");
-      return;
-    }
-
     submissionLock.current = true;
     setIsSubmitting(true);
 
@@ -608,7 +607,6 @@ const [identityPreviewUrl, setIdentityPreviewUrl] = useState<string | null>(null
       values[name].trim();
 
     try {
-      const identityDocumentKey = await uploadNeonFile("identity", identityFile);
       await submitMembership({
         fullName: value("fullName"),
         dateOfBirth: value("dateOfBirth"),
@@ -637,10 +635,23 @@ const [identityPreviewUrl, setIdentityPreviewUrl] = useState<string | null>(null
         ],
         skills: value("skills"),
         referralSource: value("referralSource"),
-        identityDocumentKey,
       });
 
       setSubmitted(true);
+
+      if (identityFile) {
+        try {
+          const identityDocumentKey = await uploadNeonFile(
+            "identity",
+            identityFile,
+          );
+          await attachApplicationIdentityDocument(identityDocumentKey);
+        } catch {
+          setSubmitNotice(
+            "Your application was submitted. The identity document could not be uploaded, so you can add it from your dashboard.",
+          );
+        }
+      }
     } catch (caught) {
       setSubmitError(
         `${memberError(caught)} Your answers are still here.`,
@@ -687,6 +698,12 @@ const [identityPreviewUrl, setIdentityPreviewUrl] = useState<string | null>(null
           </div>
 
           <div className="px-6 py-8 sm:px-10">
+            {submitNotice && (
+              <p className="mx-auto mb-6 max-w-xl rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-center text-sm font-semibold leading-6 text-amber-900">
+                {submitNotice}
+              </p>
+            )}
+
             <p className="text-center text-sm leading-7 text-slate-600">
               Submission is the first step. Membership remains
               subject to ASBESOC&apos;s review and applicable
@@ -1163,7 +1180,6 @@ const [identityPreviewUrl, setIdentityPreviewUrl] = useState<string | null>(null
                             }
                           }}
                           className="sr-only"
-                          required
                         />
                       </div>
 

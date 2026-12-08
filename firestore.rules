@@ -232,6 +232,14 @@ service cloud.firestore {
         && request.resource.data.reviewedAt == request.time
         && text(request.resource.data.reviewNote, request.resource.data.status == 'rejected' ? 1 : 0, 2000)
         && getAfter(/databases/$(database)/documents/membershipApplications/$(applicationId)/reviews/$(request.resource.data.status)).data.createdAt == request.time;
+
+      // A member may attach proof of identity to their own pending application.
+      allow update: if isOwner(applicationId)
+        && resource.data.status in ['pending', 'under_review']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['identityDocumentKey'])
+        && request.resource.data.identityDocumentKey is string
+        && request.resource.data.identityDocumentKey.size() <= 300
+        && request.resource.data.identityDocumentKey.matches('^' + request.auth.uid + '/[^/]+$');
       allow delete: if false;
       match /reviews/{decision} {
         allow read: if admin() || (verified() && request.auth.uid == applicationId);

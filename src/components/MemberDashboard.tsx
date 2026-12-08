@@ -1,5 +1,6 @@
 import "./member-v2.css";
 import AnnualMembership from "./AnnualMembership";
+import IdentityDocumentCard from "./IdentityDocumentCard";
 import {
   useMemberUpdates,
   type MemberUpdates,
@@ -29,6 +30,7 @@ import { useAuth } from "../contexts/useAuth";
 import { useMembership } from "../contexts/useMembership";
 import { db } from "../firebase/firebaseConfig";
 import { getLocalProfilePhoto, saveLocalProfilePhoto } from "../utils/profilePhotoStorage";
+import { getNeonFileUrl, uploadNeonFile } from "../firebase/neonStorage";
 
 import {
   chatError,
@@ -49,6 +51,7 @@ import {
   getPaymentStatus,
   isCertifiedMember,
   memberError,
+  saveMemberPhotoKey,
   saveMemberProfile,
 
   type Application,
@@ -434,20 +437,31 @@ function Dashboard({ user }: { user: User }) {
     let active = true;
     let objectUrl = "";
 
-    getLocalProfilePhoto(user.uid)
-      .then((photo) => {
-        if (!active) return;
+    async function loadPhoto() {
+      const local = await getLocalProfilePhoto(user.uid).catch(() => null);
+      if (!active) return;
 
-        const url = photo
-          ? URL.createObjectURL(photo)
-          : user.photoURL || "";
+      if (local) {
+        objectUrl = URL.createObjectURL(local);
+        setProfilePhoto(objectUrl);
+        return;
+      }
 
-        if (photo) objectUrl = url;
-        setProfilePhoto(url);
-      })
-      .catch(() => {
-        if (active) setProfilePhoto(user.photoURL || "");
-      });
+      const snapshot = await getDocFromServer(
+        doc(db, "profiles", user.uid),
+      ).catch(() => null);
+      if (!active) return;
+
+      const key = snapshot?.data()?.photoKey as string | undefined;
+      const serverUrl = key
+        ? await getNeonFileUrl("profile", key).catch(() => "")
+        : "";
+      if (!active) return;
+
+      setProfilePhoto(serverUrl || user.photoURL || "");
+    }
+
+    void loadPhoto();
 
     return () => {
       active = false;
@@ -1452,6 +1466,8 @@ function MembershipPanel({ application }: { application: Application | null }) {
           <div>
             <ApplicationMessage application={application} />
 
+            <IdentityDocumentCard application={application} />
+
             <CertificatePaymentCard application={application} />
 
             {application.reviewNote && (
@@ -1768,7 +1784,9 @@ function Profile({ user }: { user: User }) {
     setPhotoNotice("");
 
     try {
-      await saveLocalProfilePhoto(user.uid, file);
+      const key = await uploadNeonFile("profile", file);
+      await saveMemberPhotoKey(key);
+      await saveLocalProfilePhoto(user.uid, file).catch(() => {});
 
       const url = URL.createObjectURL(file);
       setProfilePhoto(url);
@@ -1781,13 +1799,9 @@ function Profile({ user }: { user: User }) {
 
       setPhotoDraft("");
       photoFile.current = null;
-      setPhotoNotice("Profile photo saved successfully.");
+      setPhotoNotice("Profile photo saved to your account.");
     } catch (caught) {
-      setPhotoError(
-        caught instanceof Error
-          ? caught.message
-          : "We could not save your photo. Please try again.",
-      );
+      setPhotoError(memberError(caught));
     } finally {
       setUploadingPhoto(false);
     }
@@ -1803,22 +1817,29 @@ function Profile({ user }: { user: User }) {
       .then(async (snapshot) => {
         if (!active) return;
 
+        let photoKey = "";
+
         if (snapshot.exists()) {
           const data = snapshot.data();
           setName(data.fullName || "");
           setPhone(data.phone || "");
+          photoKey = typeof data.photoKey === "string" ? data.photoKey : "";
         }
 
         const localPhoto = await getLocalProfilePhoto(user.uid);
         if (!active) return;
 
-        const photoUrl = localPhoto
-          ? URL.createObjectURL(localPhoto)
-          : user.photoURL || "";
+        let photoUrl = "";
 
-        if (localPhoto) objectUrl = photoUrl;
+        if (localPhoto) {
+          photoUrl = URL.createObjectURL(localPhoto);
+          objectUrl = photoUrl;
+        } else if (photoKey) {
+          photoUrl = await getNeonFileUrl("profile", photoKey).catch(() => "");
+          if (!active) return;
+        }
 
-        setProfilePhoto(photoUrl);
+        setProfilePhoto(photoUrl || user.photoURL || "");
 
         window.dispatchEvent(
           new CustomEvent("asbesoc-profile-photo-changed", {

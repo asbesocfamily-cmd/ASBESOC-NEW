@@ -28,7 +28,7 @@ export type MembershipSubmission = {
   membershipInterests: string[];
   skills?: string;
   referralSource: string;
-  identityDocumentKey: string;
+  identityDocumentKey?: string;
 };
 
 export type SupportSubmission = {
