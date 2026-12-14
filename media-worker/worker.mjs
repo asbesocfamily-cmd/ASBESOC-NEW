@@ -312,7 +312,7 @@ async function route(request, env) {
     });
   }
   fail(404, "Not found.");
-};
+}
 export default {
   async fetch(request, env) {
     const origin = request.headers.get("Origin");
