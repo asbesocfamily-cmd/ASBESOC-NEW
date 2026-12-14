@@ -313,3 +313,119 @@ test("missing Firebase API key binding fails closed before upstream calls", asyn
     assert.match((await r.json()).error, /authentication.*configured/i);
     assert.equal(calls.length, 0);
   }));
+
+test("members sign only their own photo and identity uploads", async () =>
+  mocked(
+    async () => {
+      const photo = await worker.fetch(
+        request("/sign-member-upload", {
+          body: { kind: "photo", uid: "someone-else" },
+        }),
+        env,
+      );
+      assert.equal(photo.status, 200);
+      const signed = await photo.json();
+      assert.equal(signed.path, "media/member_photo/member/photo");
+      assert.equal(
+        signed.params.public_id,
+        "asbesoc/media/member_photo/member/photo",
+      );
+      assert.equal(signed.params.type, "authenticated");
+      assert.equal(signed.params.overwrite, true);
+      assert.equal(signed.params.allowed_formats, "jpg,jpeg,png,webp");
+      assert.equal(signed.params.api_key, "test-key");
+      assert.ok(signed.params.signature);
+      assert.equal(
+        signed.endpoint,
+        "https://api.cloudinary.com/v1_1/test-cloud/image/upload",
+      );
+
+      const identity = await (
+        await worker.fetch(
+          request("/sign-member-upload", { body: { kind: "identity" } }),
+          env,
+        )
+      ).json();
+      assert.equal(identity.path, "media/member_identity/member/identity");
+
+      assert.equal(
+        (
+          await worker.fetch(
+            request("/sign-member-upload", { body: { kind: "video" } }),
+            env,
+          )
+        ).status,
+        400,
+      );
+    },
+    { uid: "member" },
+  ));
+
+test("member files are proxied by the Worker and identity documents stay with the owner", async () => {
+  const photoPath = "media/member_photo/owner/photo";
+  const identityPath = "media/member_identity/owner/identity";
+  await mocked(
+    async () => {
+      const photo = await worker.fetch(
+        request(`/member-file?path=${encodeURIComponent(photoPath)}`),
+        env,
+      );
+      assert.equal(photo.status, 200);
+      assert.equal(photo.headers.get("Cache-Control"), "private, no-store");
+      assert.equal(
+        (
+          await worker.fetch(
+            request(`/member-file?path=${encodeURIComponent(identityPath)}`),
+            env,
+          )
+        ).status,
+        403,
+      );
+      for (const bad of [
+        "media/member_photo/owner/other",
+        "media/member_identity/owner/photo",
+        "media/members/owner/photo",
+        "../secret",
+      ])
+        assert.equal(
+          (
+            await worker.fetch(
+              request(`/member-file?path=${encodeURIComponent(bad)}`),
+              env,
+            )
+          ).status,
+          400,
+        );
+    },
+    { uid: "member" },
+  );
+  for (const uid of ["owner", "admin"])
+    await mocked(
+      async () =>
+        assert.equal(
+          (
+            await worker.fetch(
+              request(`/member-file?path=${encodeURIComponent(identityPath)}`),
+              env,
+            )
+          ).status,
+          200,
+        ),
+      { uid },
+    );
+  await mocked(
+    async () =>
+      assert.equal(
+        (
+          await worker.fetch(
+            request(`/member-file?path=${encodeURIComponent(identityPath)}`, {
+              token: "",
+            }),
+            env,
+          )
+        ).status,
+        401,
+      ),
+    { uid: "owner" },
+  );
+});
