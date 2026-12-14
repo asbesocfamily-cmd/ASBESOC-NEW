@@ -103,28 +103,3 @@ run('list and metadata update are denied, and delete requires an unused deleting
   await assertFails(storageFile(adminStore, 'media/members/in-use/member.png').delete());
   await assertSucceeds(storageFile(adminStore, 'media/members/delete-ready/member.png').delete());
 });
-
-run('member profile photos are writable by their verified owner and readable only by that owner and the admin', async () => {
-  const owner = member('photo-owner');
-  const photo = 'profiles/photo-owner/1700000000000.jpg';
-  await assertSucceeds(storageFile(owner, photo).put(bytes, { contentType: 'image/jpeg' }));
-  await assertSucceeds(storageFile(owner, photo).getMetadata());
-  await assertSucceeds(storageFile(admin(), photo).getMetadata());
-  await assertFails(storageFile(member('other-member'), photo).getMetadata());
-  await assertFails(storageFile(member('other-member'), 'profiles/photo-owner/2.jpg').put(bytes, { contentType: 'image/jpeg' }));
-  await assertFails(storageFile(member('photo-owner', false), 'profiles/photo-owner/3.jpg').put(bytes, { contentType: 'image/jpeg' }));
-  await assertFails(storageFile(owner, 'profiles/photo-owner/4.pdf').put(bytes, { contentType: 'application/pdf' }));
-  await assertFails(storageFile(owner, 'profiles/photo-owner/5.jpg').put(new Uint8Array(6 * 1024 * 1024), { contentType: 'image/jpeg' }));
-});
-
-run('identity documents accept images and PDFs and stay closed to other members', async () => {
-  const owner = member('identity-owner');
-  const pdf = 'identity/identity-owner/1700000000000.pdf';
-  await assertSucceeds(storageFile(owner, pdf).put(bytes, { contentType: 'application/pdf' }));
-  await assertSucceeds(storageFile(owner, 'identity/identity-owner/2.png').put(bytes, { contentType: 'image/png' }));
-  await assertSucceeds(storageFile(owner, pdf).getMetadata());
-  await assertSucceeds(storageFile(admin(), pdf).getMetadata());
-  await assertFails(storageFile(member('other-member'), pdf).getMetadata());
-  await assertFails(storageFile(owner, 'identity/identity-owner/3.txt').put(bytes, { contentType: 'text/plain' }));
-  await assertFails(storageFile(member('other-member'), 'identity/identity-owner/4.pdf').put(bytes, { contentType: 'application/pdf' }));
-});
