@@ -15,7 +15,7 @@ import {
   attachApplicationIdentityDocument,
   memberError,
 } from "../firebase/membership";
-import { uploadNeonFile } from "../firebase/neonStorage";
+import { uploadMemberFile } from "../firebase/memberStorage";
 import type { User } from "firebase/auth";
 
 type NigeriaState = {
@@ -641,7 +641,7 @@ const [identityPreviewUrl, setIdentityPreviewUrl] = useState<string | null>(null
 
       if (identityFile) {
         try {
-          const identityDocumentKey = await uploadNeonFile(
+          const identityDocumentKey = await uploadMemberFile(
             "identity",
             identityFile,
           );

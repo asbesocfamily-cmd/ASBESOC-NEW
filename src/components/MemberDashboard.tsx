@@ -30,7 +30,7 @@ import { useAuth } from "../contexts/useAuth";
 import { useMembership } from "../contexts/useMembership";
 import { db } from "../firebase/firebaseConfig";
 import { getLocalProfilePhoto, saveLocalProfilePhoto } from "../utils/profilePhotoStorage";
-import { getNeonFileUrl, uploadNeonFile } from "../firebase/neonStorage";
+import { memberFileError, memberFileUrl, uploadMemberFile } from "../firebase/memberStorage";
 
 import {
   chatError,
@@ -453,9 +453,7 @@ function Dashboard({ user }: { user: User }) {
       if (!active) return;
 
       const key = snapshot?.data()?.photoKey as string | undefined;
-      const serverUrl = key
-        ? await getNeonFileUrl("profile", key).catch(() => "")
-        : "";
+      const serverUrl = key ? await memberFileUrl(key).catch(() => "") : "";
       if (!active) return;
 
       setProfilePhoto(serverUrl || user.photoURL || "");
@@ -1784,7 +1782,7 @@ function Profile({ user }: { user: User }) {
     setPhotoNotice("");
 
     try {
-      const key = await uploadNeonFile("profile", file);
+      const key = await uploadMemberFile("profile", file);
       await saveMemberPhotoKey(key);
       await saveLocalProfilePhoto(user.uid, file).catch(() => {});
 
@@ -1801,7 +1799,7 @@ function Profile({ user }: { user: User }) {
       photoFile.current = null;
       setPhotoNotice("Profile photo saved to your account.");
     } catch (caught) {
-      setPhotoError(memberError(caught));
+      setPhotoError(memberFileError(caught));
     } finally {
       setUploadingPhoto(false);
     }
@@ -1835,7 +1833,7 @@ function Profile({ user }: { user: User }) {
           photoUrl = URL.createObjectURL(localPhoto);
           objectUrl = photoUrl;
         } else if (photoKey) {
-          photoUrl = await getNeonFileUrl("profile", photoKey).catch(() => "");
+          photoUrl = await memberFileUrl(photoKey).catch(() => "");
           if (!active) return;
         }
 

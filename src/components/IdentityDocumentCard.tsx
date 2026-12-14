@@ -1,10 +1,9 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import {
   attachApplicationIdentityDocument,
-  memberError,
   type Application,
 } from "../firebase/membership";
-import { uploadNeonFile } from "../firebase/neonStorage";
+import { memberFileError, uploadMemberFile } from "../firebase/memberStorage";
 
 const allowedTypes = [
   "image/jpeg",
@@ -49,11 +48,11 @@ export default function IdentityDocumentCard({
     setBusy(true);
 
     try {
-      const key = await uploadNeonFile("identity", file);
+      const key = await uploadMemberFile("identity", file);
       await attachApplicationIdentityDocument(key);
       setAttached(true);
     } catch (caught) {
-      setError(memberError(caught));
+      setError(memberFileError(caught));
     } finally {
       setBusy(false);
     }

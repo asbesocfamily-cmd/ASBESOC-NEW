@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { getNeonFileUrl } from "../firebase/neonStorage";
+import { memberFileError, memberFileUrl } from "../firebase/memberStorage";
 import { memberError, reviewApplication, type ApplicationStatus } from "../firebase/membership";
 
 export default function ApplicationReview({ id, status, linked, identityKey, onSaved }: { id: string; status: string; linked: boolean; identityKey?: string; onSaved: () => void }) {
@@ -19,8 +19,8 @@ export default function ApplicationReview({ id, status, linked, identityKey, onS
   async function openIdentityDocument() {
     if (!identityKey || documentBusy) return;
     setDocumentBusy(true); setDocumentError("");
-    try { const url = await getNeonFileUrl("identity", identityKey); window.open(url, "_blank", "noopener,noreferrer"); }
-    catch (caught) { setDocumentError(memberError(caught)); }
+    try { const url = await memberFileUrl(identityKey); window.open(url, "_blank", "noopener,noreferrer"); }
+    catch (caught) { setDocumentError(memberFileError(caught)); }
     finally { setDocumentBusy(false); }
   }
   return <div className="mt-6 rounded-xl border border-emerald-900/15 bg-emerald-50/40 p-4">
