@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { memberFileError, memberFileUrl } from "../firebase/memberStorage";
+import { memberFileError, memberFileUrl } from "../firebase/memberMedia";
 import { memberError, reviewApplication, type ApplicationStatus } from "../firebase/membership";
 
 export default function ApplicationReview({ id, status, linked, identityKey, onSaved }: { id: string; status: string; linked: boolean; identityKey?: string; onSaved: () => void }) {
