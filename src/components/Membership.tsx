@@ -15,7 +15,7 @@ import {
   attachApplicationIdentityDocument,
   memberError,
 } from "../firebase/membership";
-import { uploadMemberFile } from "../firebase/memberStorage";
+import { uploadMemberFile } from "../firebase/memberMedia";
 import type { User } from "firebase/auth";
 
 type NigeriaState = {
@@ -1145,7 +1145,7 @@ const [identityPreviewUrl, setIdentityPreviewUrl] = useState<string | null>(null
 
                           <p className="mt-4 text-sm font-semibold text-[#163d31]">Upload your identification document</p>
                           <p className="mt-1 max-w-sm text-xs leading-5 text-slate-500">
-                            Choose a clear image or PDF of a valid government-issued ID.
+                            Choose a clear image of a valid government-issued ID.
                           </p>
 
                           <button
@@ -1158,7 +1158,7 @@ const [identityPreviewUrl, setIdentityPreviewUrl] = useState<string | null>(null
 </button>
 
                           <p className="mt-3 text-[11px] font-medium tracking-wide text-slate-500">
-                            JPG | PNG | WEBP | PDF <span className="mx-1 text-[#d97732]">|</span> MAXIMUM 10 MB
+                            JPG | PNG | WEBP <span className="mx-1 text-[#d97732]">|</span> MAXIMUM 10 MB
                           </p>
                         </div>
 
@@ -1166,7 +1166,7 @@ const [identityPreviewUrl, setIdentityPreviewUrl] = useState<string | null>(null
                           id="membership-identity-document"
                           ref={identityInputRef}
                           type="file"
-                          accept="image/jpeg,image/png,image/webp,application/pdf"
+                          accept="image/jpeg,image/png,image/webp"
                           disabled={isSubmitting}
                           onChange={(event) => {
                             const selectedFile = event.target.files?.[0] || null;
@@ -1214,20 +1214,6 @@ const [identityPreviewUrl, setIdentityPreviewUrl] = useState<string | null>(null
                             </div>
                           )}
 
-                          {identityPreviewUrl && identityFile.type === "application/pdf" && (
-                            <div className="rounded-xl border border-[#c9ddce] bg-white p-4">
-                              <p className="text-sm font-semibold text-[#163d31]">PDF document ready to view</p>
-                              <a
-                                href={identityPreviewUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="mt-3 inline-flex items-center gap-2 rounded-lg bg-[#1b4332] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#245740]"
-                              >
-                                View PDF
-                                <span aria-hidden="true">â†—</span>
-                              </a>
-                            </div>
-                          )}
                         </div>
                       )}
 
@@ -1324,7 +1310,7 @@ const [identityPreviewUrl, setIdentityPreviewUrl] = useState<string | null>(null
 
                         <div className="mt-5 rounded-xl border border-[#f0dfcf] bg-[#fff9f3] p-4">
                           <p className="text-xs leading-5 text-slate-600">
-                            Please ensure your document is valid, clear and readable, with your photograph and personal details visible. Accepted formats: JPG, PNG, WebP or PDF.
+                            Please ensure your document is valid, clear and readable, with your photograph and personal details visible. Accepted formats: JPG, PNG or WebP.
                           </p>
                         </div>
 
