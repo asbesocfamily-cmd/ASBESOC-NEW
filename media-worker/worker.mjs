@@ -38,6 +38,43 @@ export function assetPath(path) {
     publicId: `asbesoc/media/${match[1]}/${match[2]}/asset`,
   };
 }
+const memberScopes = {
+  photo: { scope: "member_photo", suffix: "photo" },
+  identity: { scope: "member_identity", suffix: "identity" },
+};
+export function memberFilePath(kind, uid) {
+  const entry = memberScopes[kind];
+  if (!entry || !/^[A-Za-z0-9_-]{1,64}$/.test(uid))
+    fail(400, "Invalid member file request.");
+  return `media/${entry.scope}/${uid}/${entry.suffix}`;
+}
+export function memberAssetPath(path) {
+  if (typeof path !== "string") fail(400, "Invalid member file path.");
+  const match =
+    /^media\/(member_photo|member_identity)\/([A-Za-z0-9_-]{1,64})\/(photo|identity)$/.exec(
+      path,
+    );
+  const entry = match && memberScopes[match[3]];
+  if (!entry || entry.scope !== match[1]) fail(400, "Invalid member file path.");
+  return {
+    scope: match[1],
+    owner: match[2],
+    publicId: `asbesoc/media/${match[1]}/${match[2]}/${match[3]}`,
+  };
+}
+async function authenticatedUrl(env, publicId) {
+  const bytes = new Uint8Array(
+    await crypto.subtle.digest(
+      "SHA-1",
+      new TextEncoder().encode(publicId + env.CLOUDINARY_API_SECRET),
+    ),
+  );
+  const sig = btoa(String.fromCharCode(...bytes))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .slice(0, 8);
+  return `https://res.cloudinary.com/${env.CLOUDINARY_CLOUD_NAME}/image/authenticated/s--${sig}--/${publicId}`;
+}
 async function authenticate(request, env) {
   const token = request.headers
     .get("Authorization")
@@ -200,20 +237,9 @@ async function route(request, env) {
         fail(403, "Approved membership is required.");
     }
     // Never return the signed upstream URL. Each browser download checks login.
-    const bytes = new Uint8Array(
-      await crypto.subtle.digest(
-        "SHA-1",
-        new TextEncoder().encode(asset.publicId + env.CLOUDINARY_API_SECRET),
-      ),
-    );
-    const sig = btoa(String.fromCharCode(...bytes))
-      .replaceAll("+", "-")
-      .replaceAll("/", "_")
-      .slice(0, 8);
-    const upstream = await fetch(
-      `https://res.cloudinary.com/${env.CLOUDINARY_CLOUD_NAME}/image/authenticated/s--${sig}--/${asset.publicId}`,
-      { redirect: "error" },
-    );
+    const upstream = await fetch(await authenticatedUrl(env, asset.publicId), {
+      redirect: "error",
+    });
     if (!upstream.ok)
       fail(
         upstream.status === 404 ? 404 : 502,
@@ -222,6 +248,61 @@ async function route(request, env) {
     const contentType = upstream.headers.get("Content-Type") || "";
     if (!/^image\/(jpeg|png|webp|gif|avif)(;|$)/i.test(contentType))
       fail(502, "The media service returned an unsupported image.");
+    return new Response(upstream.body, {
+      headers: {
+        "Content-Type": contentType,
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  }
+  if (request.method === "POST" && url.pathname === "/sign-member-upload") {
+    const raw = await request.text();
+    if (raw.length > 512) fail(413, "Request too large.");
+    let body;
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      fail(400, "Invalid request.");
+    }
+    const path = memberFilePath(body?.kind, user.uid);
+    const asset = memberAssetPath(path);
+    const params = {
+      public_id: asset.publicId,
+      timestamp: timestamp(),
+      type: "authenticated",
+      overwrite: true,
+      allowed_formats: "jpg,jpeg,png,webp",
+    };
+    return json({
+      path,
+      endpoint: `https://api.cloudinary.com/v1_1/${env.CLOUDINARY_CLOUD_NAME}/image/upload`,
+      params: {
+        ...params,
+        api_key: env.CLOUDINARY_API_KEY,
+        signature: await signature(params, env.CLOUDINARY_API_SECRET),
+      },
+    });
+  }
+  if (request.method === "GET" && url.pathname === "/member-file") {
+    const asset = memberAssetPath(url.searchParams.get("path"));
+    if (
+      asset.scope === "member_identity" &&
+      asset.owner !== user.uid &&
+      !user.admin
+    )
+      fail(403, "This document belongs to another member.");
+    const upstream = await fetch(await authenticatedUrl(env, asset.publicId), {
+      redirect: "error",
+    });
+    if (!upstream.ok)
+      fail(
+        upstream.status === 404 ? 404 : 502,
+        "The member file could not be loaded.",
+      );
+    const contentType = upstream.headers.get("Content-Type") || "";
+    if (!/^image\/(jpeg|png|webp)(;|$)/i.test(contentType))
+      fail(502, "The media service returned an unsupported file.");
     return new Response(upstream.body, {
       headers: {
         "Content-Type": contentType,

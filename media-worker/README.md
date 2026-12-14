@@ -24,6 +24,8 @@ There is no unsigned upload preset. Administrators obtain a signature for the ex
 
 Member assets use Cloudinary authenticated delivery. The Worker fetches them server-side and returns image bytes with no-store headers. It never sends signed delivery URLs to the browser. Existing Firebase attachments remain readable via the legacy provider; new uploads use Cloudinary. The scope access behavior matches the previous Storage rules: verified-member images require verified login, approved-member images require approved membership.
 
+Member profile photos and proof-of-identity documents use the same authenticated delivery through `POST /sign-member-upload` and `GET /member-file`. A verified member can only sign their own upload; profile photos are readable by any verified member, and proof-of-identity documents only by their owner and the administrator. Proof of identity accepts JPG, PNG or WebP images, because Cloudinary blocks PDF delivery unless it is enabled in the account Security settings. No Firebase Storage bucket or billing upgrade is involved.
+
 Image limits remain 10 MiB and public videos 100 MiB in the app; the account's own limits can be lower and are enforced by Cloudinary. Free tiers are usage-limited. This implementation cannot prevent a legitimate member from saving an image already delivered to them.
 
 Run local boundary tests with `node --test worker.test.mjs`. These use mocked external APIs; passing them does not establish that a real Cloudinary account or Worker has been configured.

@@ -7,7 +7,7 @@ import {
   updateDoc,
 } from "firebase/firestore";
 import { auth, db } from "./firebaseConfig";
-import { isMemberFilePath } from "./memberStorage";
+import { isMemberFilePath } from "./memberMedia";
 import type { MembershipSubmission } from "./submissions";
 
 export const ADMIN_UID = "RJJhn4WSoBhUQ5vMF7G9vxLB98E2";
