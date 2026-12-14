@@ -3,13 +3,12 @@ import {
   attachApplicationIdentityDocument,
   type Application,
 } from "../firebase/membership";
-import { memberFileError, uploadMemberFile } from "../firebase/memberStorage";
+import { memberFileError, uploadMemberFile } from "../firebase/memberMedia";
 
 const allowedTypes = [
   "image/jpeg",
   "image/png",
   "image/webp",
-  "application/pdf",
 ];
 
 export default function IdentityDocumentCard({
@@ -35,7 +34,7 @@ export default function IdentityDocumentCard({
     if (!file || busy) return;
 
     if (!allowedTypes.includes(file.type)) {
-      setError("Choose a JPG, PNG or WEBP image, or a PDF.");
+      setError("Choose a JPG, PNG or WEBP image.");
       return;
     }
 
@@ -70,8 +69,8 @@ export default function IdentityDocumentCard({
         <>
           <p className="mt-2 max-w-2xl text-sm leading-7 text-slate-600">
             This application does not have a proof-of-identity document yet.
-            Add a clear image or PDF of a valid government-issued ID so ASBESOC
-            can complete the review.
+            Add a clear image of a valid government-issued ID so ASBESOC can
+            complete the review.
           </p>
 
           <button
@@ -86,7 +85,7 @@ export default function IdentityDocumentCard({
           <input
             ref={input}
             type="file"
-            accept="image/jpeg,image/png,image/webp,application/pdf"
+            accept="image/jpeg,image/png,image/webp"
             onChange={choose}
             className="sr-only"
           />
