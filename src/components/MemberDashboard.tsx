@@ -30,7 +30,7 @@ import { useAuth } from "../contexts/useAuth";
 import { useMembership } from "../contexts/useMembership";
 import { db } from "../firebase/firebaseConfig";
 import { getLocalProfilePhoto, saveLocalProfilePhoto } from "../utils/profilePhotoStorage";
-import { memberFileError, memberFileUrl, uploadMemberFile } from "../firebase/memberStorage";
+import { memberFileError, memberFileUrl, uploadMemberFile } from "../firebase/memberMedia";
 
 import {
   chatError,
