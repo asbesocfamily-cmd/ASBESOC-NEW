@@ -7,6 +7,7 @@ import {
   updateDoc,
 } from "firebase/firestore";
 import { auth, db } from "./firebaseConfig";
+import { isMemberFilePath } from "./memberStorage";
 import type { MembershipSubmission } from "./submissions";
 
 export const ADMIN_UID = "RJJhn4WSoBhUQ5vMF7G9vxLB98E2";
@@ -429,7 +430,7 @@ export async function saveIdentityDocumentKey(key: string) {
   if (!user?.emailVerified) {
     throw new Error("ASBESOC: Verify your email before uploading proof of identity.");
   }
-  if (!key || !key.startsWith(`${user.uid}/`) || key.length > 300) {
+  if (!isMemberFilePath(key, user.uid, "identity")) {
     throw new Error("ASBESOC: Invalid identity document reference.");
   }
   await setDoc(doc(db, "profiles", user.uid), {
@@ -441,7 +442,7 @@ export async function saveIdentityDocumentKey(key: string) {
 export async function saveMemberPhotoKey(key: string) {
   const user = auth.currentUser;
   if (!user?.emailVerified) throw new Error("ASBESOC: Verify your email before uploading a profile photo.");
-  if (!key || !key.startsWith(`${user.uid}/`) || key.length > 300) {
+  if (!isMemberFilePath(key, user.uid, "profile")) {
     throw new Error("ASBESOC: Invalid profile photo reference.");
   }
   await setDoc(doc(db, "profiles", user.uid), {
@@ -459,7 +460,7 @@ export async function attachApplicationIdentityDocument(key: string) {
     );
   }
 
-  if (!key || !key.startsWith(`${user.uid}/`) || key.length > 300) {
+  if (!isMemberFilePath(key, user.uid, "identity")) {
     throw new Error("ASBESOC: Invalid identity document reference.");
   }
 
